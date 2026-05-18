@@ -54,7 +54,7 @@ const services = [
 
 export function ServicesOverview({ onBack, onSelectService, location }: ServicesOverviewProps) {
   return (
-    <div className="flex flex-col h-[calc(100vh-5rem)] bg-background overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-7.5rem)] bg-background overflow-hidden">
       {/* Header */}
       <div className="bg-background border-b border-border px-4 py-3 shrink-0">
         <div className="flex items-center gap-3">

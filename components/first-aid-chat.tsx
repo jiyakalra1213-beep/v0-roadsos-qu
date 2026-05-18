@@ -1,18 +1,19 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { 
   ArrowLeft, 
   Mic, 
+  MicOff,
   Send, 
-  WifiOff,
   Bot,
   User
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { useSpeechRecognition } from "@/hooks/use-speech-recognition"
 
 interface FirstAidChatProps {
   onBack: () => void
@@ -79,13 +80,14 @@ export function FirstAidChat({ onBack, isOnline }: FirstAidChatProps) {
     {
       id: "1",
       role: "assistant",
-      content: "Hello! I'm your AI First Aid assistant. Describe your emergency or select a quick action below.",
+      content: "Hello! I'm your AI First Aid assistant. Describe your emergency or select a quick action below. You can also tap the microphone to speak.",
       timestamp: new Date(),
     }
   ])
   const [input, setInput] = useState("")
   const [isTyping, setIsTyping] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const pendingVoiceMessage = useRef<string | null>(null)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -95,8 +97,7 @@ export function FirstAidChat({ onBack, isOnline }: FirstAidChatProps) {
     scrollToBottom()
   }, [messages])
 
-  const handleSend = async (query?: string) => {
-    const text = query || input
+  const processMessage = useCallback(async (text: string) => {
     if (!text.trim()) return
 
     const userMessage: Message = {
@@ -121,10 +122,54 @@ export function FirstAidChat({ onBack, isOnline }: FirstAidChatProps) {
 
     setIsTyping(false)
     setMessages(prev => [...prev, aiMessage])
+  }, [])
+
+  // Voice recognition for hands-free input
+  const handleVoiceResult = useCallback((transcript: string, isFinal: boolean) => {
+    if (isFinal && transcript.trim()) {
+      // Store the message and process it
+      pendingVoiceMessage.current = transcript.trim()
+      processMessage(transcript.trim())
+    } else {
+      // Show interim results in input
+      setInput(transcript)
+    }
+  }, [processMessage])
+
+  const {
+    isListening,
+    interimTranscript,
+    isSupported: voiceSupported,
+    error: voiceError,
+    startListening,
+    stopListening,
+    resetTranscript
+  } = useSpeechRecognition({
+    continuous: false,
+    interimResults: true,
+    onResult: handleVoiceResult
+  })
+
+  const handleSend = useCallback((query?: string) => {
+    const text = query || input
+    if (text.trim()) {
+      resetTranscript()
+      processMessage(text)
+    }
+  }, [input, processMessage, resetTranscript])
+
+  const toggleVoice = () => {
+    if (isListening) {
+      stopListening()
+    } else {
+      resetTranscript()
+      setInput("")
+      startListening()
+    }
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-5rem)] bg-background overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-7.5rem)] bg-background overflow-hidden">
       {/* Header */}
       <div className="bg-background border-b border-border px-4 py-3 shrink-0">
         <div className="flex items-center gap-3">
@@ -142,14 +187,9 @@ export function FirstAidChat({ onBack, isOnline }: FirstAidChatProps) {
           <div className="flex-1">
             <h1 className="text-base font-semibold text-foreground">AI First Aid</h1>
             <p className="text-xs text-muted-foreground">
-              {isOnline ? "Online" : "Offline"}
+              {isOnline ? "Online - AI powered" : "Offline - Cached guides active"}
             </p>
           </div>
-          {!isOnline && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-warning/10 text-warning rounded-full text-xs">
-              <WifiOff className="h-3 w-3" />
-            </div>
-          )}
         </div>
       </div>
 
@@ -248,30 +288,70 @@ export function FirstAidChat({ onBack, isOnline }: FirstAidChatProps) {
 
       {/* Input */}
       <div className="px-4 py-3 pb-24 border-t border-border bg-background shrink-0">
+        {/* Voice listening indicator */}
+        {isListening && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mb-2 flex items-center justify-center gap-2 text-emerald-500"
+          >
+            <motion.div
+              animate={{ scale: [1, 1.2, 1] }}
+              transition={{ duration: 0.8, repeat: Infinity }}
+              className="h-2 w-2 rounded-full bg-emerald-500"
+            />
+            <span className="text-xs font-medium">Listening... Speak now</span>
+          </motion.div>
+        )}
+        
+        {/* Voice error message */}
+        {voiceError && (
+          <p className="text-xs text-destructive text-center mb-2">{voiceError}</p>
+        )}
+        
         <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
+            variant={isListening ? "default" : "ghost"}
             size="icon"
-            className="h-9 w-9 rounded-full shrink-0 text-muted-foreground"
+            onClick={toggleVoice}
+            disabled={!voiceSupported}
+            className={cn(
+              "h-9 w-9 rounded-full shrink-0 transition-colors",
+              isListening 
+                ? "bg-emerald-500 hover:bg-emerald-600 text-white" 
+                : "text-muted-foreground"
+            )}
           >
-            <Mic className="h-4 w-4" />
+            {isListening ? (
+              <MicOff className="h-4 w-4" />
+            ) : (
+              <Mic className="h-4 w-4" />
+            )}
           </Button>
           <Input
-            value={input}
+            value={isListening ? interimTranscript || input : input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSend()}
-            placeholder="Describe injury..."
+            onKeyDown={(e) => e.key === "Enter" && !isListening && handleSend()}
+            placeholder={isListening ? "Listening..." : "Describe injury or tap mic..."}
+            disabled={isListening}
             className="h-9 rounded-full bg-muted border-0 text-sm"
           />
           <Button
             onClick={() => handleSend()}
-            disabled={!input.trim()}
+            disabled={!input.trim() || isListening}
             size="icon"
             className="h-9 w-9 rounded-full bg-emerald-500 hover:bg-emerald-600 shrink-0"
           >
             <Send className="h-4 w-4" />
           </Button>
         </div>
+        
+        {!voiceSupported && (
+          <p className="text-[10px] text-muted-foreground text-center mt-2">
+            Voice input not supported in this browser
+          </p>
+        )}
       </div>
     </div>
   )
