@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { 
   ArrowLeft, 
@@ -8,21 +8,72 @@ import {
   Shield, 
   Volume2, 
   Smartphone,
-  Car,
-  Moon,
-  Globe,
   Info,
-  ChevronRight
+  ChevronRight,
+  Mic,
+  Car
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { loadSmartTriggerSettings, saveSmartTriggerSettings, type SmartTriggerSettings } from "@/hooks/use-smart-sos-triggers"
 
 interface SettingsScreenProps {
   onBack: () => void
 }
 
+// Storage key for general settings
+const GENERAL_SETTINGS_KEY = "roadsos_general_settings"
+
+interface GeneralSettings {
+  soundEnabled: boolean
+  vibrationEnabled: boolean
+  emergencyAlertsEnabled: boolean
+  serviceUpdatesEnabled: boolean
+}
+
+const defaultGeneralSettings: GeneralSettings = {
+  soundEnabled: true,
+  vibrationEnabled: true,
+  emergencyAlertsEnabled: true,
+  serviceUpdatesEnabled: false
+}
+
 export function SettingsScreen({ onBack }: SettingsScreenProps) {
+  const [smartTriggers, setSmartTriggers] = useState<SmartTriggerSettings>({
+    voiceCommandEnabled: false,
+    volumeButtonEnabled: true,
+    crashDetectionEnabled: true
+  })
+  
+  const [generalSettings, setGeneralSettings] = useState<GeneralSettings>(defaultGeneralSettings)
+
+  // Load settings on mount
+  useEffect(() => {
+    setSmartTriggers(loadSmartTriggerSettings())
+    
+    try {
+      const stored = localStorage.getItem(GENERAL_SETTINGS_KEY)
+      if (stored) {
+        setGeneralSettings(JSON.parse(stored))
+      }
+    } catch {
+      // Use defaults
+    }
+  }, [])
+
+  const handleSmartTriggerChange = (key: keyof SmartTriggerSettings, value: boolean) => {
+    const updated = { ...smartTriggers, [key]: value }
+    setSmartTriggers(updated)
+    saveSmartTriggerSettings(updated)
+  }
+
+  const handleGeneralSettingChange = (key: keyof GeneralSettings, value: boolean) => {
+    const updated = { ...generalSettings, [key]: value }
+    setGeneralSettings(updated)
+    localStorage.setItem(GENERAL_SETTINGS_KEY, JSON.stringify(updated))
+  }
+
   return (
     <div className="flex flex-col h-[calc(100vh-7.5rem)] bg-background overflow-hidden">
       {/* Header */}
@@ -45,32 +96,36 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {/* SOS Settings */}
+        {/* Smart SOS Triggers */}
         <Card className="p-3 space-y-3">
           <p className="text-xs font-medium text-foreground flex items-center gap-2">
             <Shield className="h-4 w-4 text-emergency" />
-            SOS Activation
+            Smart SOS Triggers
           </p>
           <FeatureToggle
-            label="Button Press"
-            description="Hold 1 second"
-            defaultEnabled={true}
-          />
-          <FeatureToggle
-            label="Voice Command"
-            description="Say &quot;Help&quot;"
-            defaultEnabled={false}
+            label="Voice Commands"
+            description={`"Help me", "Call ambulance"`}
+            icon={<Mic className="h-3.5 w-3.5 text-muted-foreground" />}
+            enabled={smartTriggers.voiceCommandEnabled}
+            onChange={(value) => handleSmartTriggerChange("voiceCommandEnabled", value)}
           />
           <FeatureToggle
             label="Volume Button"
-            description="Press 3 times"
-            defaultEnabled={true}
+            description="Press 3 times quickly"
+            icon={<Volume2 className="h-3.5 w-3.5 text-muted-foreground" />}
+            enabled={smartTriggers.volumeButtonEnabled}
+            onChange={(value) => handleSmartTriggerChange("volumeButtonEnabled", value)}
           />
           <FeatureToggle
             label="Crash Detection"
             description="Auto-detect accidents"
-            defaultEnabled={true}
+            icon={<Car className="h-3.5 w-3.5 text-muted-foreground" />}
+            enabled={smartTriggers.crashDetectionEnabled}
+            onChange={(value) => handleSmartTriggerChange("crashDetectionEnabled", value)}
           />
+          <p className="text-[10px] text-muted-foreground pt-1 border-t border-border">
+            Smart triggers show a confirmation before activating SOS
+          </p>
         </Card>
 
         {/* Notifications */}
@@ -82,12 +137,14 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
           <FeatureToggle
             label="Emergency Alerts"
             description="Nearby emergencies"
-            defaultEnabled={true}
+            enabled={generalSettings.emergencyAlertsEnabled}
+            onChange={(value) => handleGeneralSettingChange("emergencyAlertsEnabled", value)}
           />
           <FeatureToggle
             label="Service Updates"
             description="New features & tips"
-            defaultEnabled={false}
+            enabled={generalSettings.serviceUpdatesEnabled}
+            onChange={(value) => handleGeneralSettingChange("serviceUpdatesEnabled", value)}
           />
         </Card>
 
@@ -98,19 +155,16 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
             General
           </p>
           <FeatureToggle
-            label="Dark Mode"
-            description="Use dark theme"
-            defaultEnabled={false}
-          />
-          <FeatureToggle
             label="Sound Effects"
-            description="Button & alert sounds"
-            defaultEnabled={true}
+            description="SOS beeps & alerts"
+            enabled={generalSettings.soundEnabled}
+            onChange={(value) => handleGeneralSettingChange("soundEnabled", value)}
           />
           <FeatureToggle
             label="Vibration"
             description="Haptic feedback"
-            defaultEnabled={true}
+            enabled={generalSettings.vibrationEnabled}
+            onChange={(value) => handleGeneralSettingChange("vibrationEnabled", value)}
           />
         </Card>
 
@@ -135,31 +189,37 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
 function FeatureToggle({
   label,
   description,
-  defaultEnabled
+  icon,
+  enabled,
+  onChange
 }: {
   label: string
   description: string
-  defaultEnabled: boolean
+  icon?: React.ReactNode
+  enabled: boolean
+  onChange: (value: boolean) => void
 }) {
-  const [isEnabled, setIsEnabled] = useState(defaultEnabled)
-  
   return (
     <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm font-medium text-foreground">{label}</p>
-        <p className="text-xs text-muted-foreground">{description}</p>
+      <div className="flex items-center gap-2">
+        {icon}
+        <div>
+          <p className="text-sm font-medium text-foreground">{label}</p>
+          <p className="text-xs text-muted-foreground">{description}</p>
+        </div>
       </div>
       <button
-        onClick={() => setIsEnabled(!isEnabled)}
+        onClick={() => onChange(!enabled)}
         className={cn(
           "w-10 h-5 rounded-full transition-colors relative",
-          isEnabled ? "bg-primary" : "bg-muted"
+          enabled ? "bg-primary" : "bg-muted"
         )}
       >
-        <div className={cn(
-          "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform",
-          isEnabled ? "translate-x-5 left-0" : "left-0.5"
-        )} />
+        <motion.div 
+          animate={{ x: enabled ? 20 : 2 }}
+          transition={{ type: "spring", stiffness: 500, damping: 30 }}
+          className="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm"
+        />
       </button>
     </div>
   )

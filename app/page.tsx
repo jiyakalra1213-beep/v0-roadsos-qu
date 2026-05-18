@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useCallback } from "react"
 import { BottomNav } from "@/components/bottom-nav"
 import { HomeDashboard } from "@/components/home-dashboard"
 import { SOSFlow } from "@/components/sos-flow"
@@ -11,9 +11,11 @@ import { ServicesOverview } from "@/components/services-overview"
 import { SettingsScreen } from "@/components/settings-screen"
 import { OnboardingScreen } from "@/components/onboarding-screen"
 import { NetworkStatusIndicator } from "@/components/network-status-indicator"
+import { SOSConfirmationOverlay } from "@/components/sos-confirmation-overlay"
 import { useLocation } from "@/hooks/use-location"
 import { useUserProfile } from "@/hooks/use-user-profile"
 import { useNetworkStatus } from "@/hooks/use-network-status"
+import { useSmartSOSTriggers } from "@/hooks/use-smart-sos-triggers"
 
 type ActiveView = 
   | "home" 
@@ -29,6 +31,10 @@ export default function RoadSOSApp() {
   const [activeTab, setActiveTab] = useState("home")
   const [activeView, setActiveView] = useState<ActiveView>("home")
   const [sosActive, setSOSActive] = useState(false)
+  
+  // Smart SOS trigger confirmation state
+  const [showSOSConfirmation, setShowSOSConfirmation] = useState(false)
+  const [sosTriggerType, setSOSTriggerType] = useState<"voice" | "volume" | "crash" | null>(null)
   
   // Network status management with detailed states
   const { status: networkStatus, isOnline } = useNetworkStatus()
@@ -49,6 +55,19 @@ export default function RoadSOSApp() {
     watchPosition: true,
     timeout: 15000,
     maximumAge: 0
+  })
+
+  // Smart SOS trigger handler
+  const handleSmartTrigger = useCallback((triggerType: "voice" | "volume" | "crash") => {
+    if (sosActive) return // Don't trigger if SOS is already active
+    setSOSTriggerType(triggerType)
+    setShowSOSConfirmation(true)
+  }, [sosActive])
+
+  // Smart SOS triggers (voice commands, volume button, crash detection)
+  const { lastDetectedCommand } = useSmartSOSTriggers({
+    onTrigger: handleSmartTrigger,
+    enabled: !sosActive // Disable triggers when SOS is already active
   })
 
   // Convert location format for components
@@ -78,6 +97,17 @@ export default function RoadSOSApp() {
 
   const handleSOSComplete = () => {
     // SOS is now active, handled in SOSFlow component
+  }
+
+  // Smart trigger confirmation handlers
+  const handleConfirmSmartTrigger = () => {
+    setShowSOSConfirmation(false)
+    setSOSActive(true)
+  }
+
+  const handleCancelSmartTrigger = () => {
+    setShowSOSConfirmation(false)
+    setSOSTriggerType(null)
   }
 
   const handleBack = () => {
@@ -213,6 +243,16 @@ export default function RoadSOSApp() {
         emergencyContacts={profile?.emergencyContacts || []}
         isOnline={isOnline}
         userName={profile?.fullName}
+      />
+
+      {/* Smart SOS Trigger Confirmation Overlay */}
+      <SOSConfirmationOverlay
+        isVisible={showSOSConfirmation}
+        triggerType={sosTriggerType}
+        detectedCommand={lastDetectedCommand}
+        onConfirm={handleConfirmSmartTrigger}
+        onCancel={handleCancelSmartTrigger}
+        autoConfirmDelay={10}
       />
     </main>
   )
