@@ -6,7 +6,6 @@ import {
   ArrowLeft, 
   Mic, 
   Send, 
-  WifiOff,
   Bot,
   User
 } from "lucide-react"
@@ -124,7 +123,7 @@ export function FirstAidChat({ onBack, isOnline }: FirstAidChatProps) {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-5rem)] bg-background overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-7.5rem)] bg-background overflow-hidden">
       {/* Header */}
       <div className="bg-background border-b border-border px-4 py-3 shrink-0">
         <div className="flex items-center gap-3">
@@ -142,14 +141,9 @@ export function FirstAidChat({ onBack, isOnline }: FirstAidChatProps) {
           <div className="flex-1">
             <h1 className="text-base font-semibold text-foreground">AI First Aid</h1>
             <p className="text-xs text-muted-foreground">
-              {isOnline ? "Online" : "Offline"}
+              {isOnline ? "Online - AI powered" : "Offline - Cached guides active"}
             </p>
           </div>
-          {!isOnline && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-warning/10 text-warning rounded-full text-xs">
-              <WifiOff className="h-3 w-3" />
-            </div>
-          )}
         </div>
       </div>
 

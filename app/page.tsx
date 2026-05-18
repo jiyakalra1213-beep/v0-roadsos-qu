@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { BottomNav } from "@/components/bottom-nav"
 import { HomeDashboard } from "@/components/home-dashboard"
 import { SOSFlow } from "@/components/sos-flow"
@@ -10,8 +10,10 @@ import { ProfileScreen } from "@/components/profile-screen"
 import { ServicesOverview } from "@/components/services-overview"
 import { SettingsScreen } from "@/components/settings-screen"
 import { OnboardingScreen } from "@/components/onboarding-screen"
+import { NetworkStatusIndicator } from "@/components/network-status-indicator"
 import { useLocation } from "@/hooks/use-location"
 import { useUserProfile } from "@/hooks/use-user-profile"
+import { useNetworkStatus } from "@/hooks/use-network-status"
 
 type ActiveView = 
   | "home" 
@@ -26,8 +28,10 @@ type ActiveView =
 export default function RoadSOSApp() {
   const [activeTab, setActiveTab] = useState("home")
   const [activeView, setActiveView] = useState<ActiveView>("home")
-  const [isOnline, setIsOnline] = useState(true)
   const [sosActive, setSOSActive] = useState(false)
+  
+  // Network status management with detailed states
+  const { status: networkStatus, isOnline } = useNetworkStatus()
   
   // User profile management
   const { 
@@ -49,22 +53,6 @@ export default function RoadSOSApp() {
 
   // Convert location format for components
   const location = gpsLocation ? { lat: gpsLocation.lat, lng: gpsLocation.lng } : null
-
-  // Monitor online status
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true)
-    const handleOffline = () => setIsOnline(false)
-    
-    window.addEventListener("online", handleOnline)
-    window.addEventListener("offline", handleOffline)
-    
-    setIsOnline(navigator.onLine)
-    
-    return () => {
-      window.removeEventListener("online", handleOnline)
-      window.removeEventListener("offline", handleOffline)
-    }
-  }, [])
 
   const handleTabChange = (tab: string) => {
     setActiveTab(tab)
@@ -194,9 +182,16 @@ export default function RoadSOSApp() {
   }
 
   return (
-    <main className="min-h-screen bg-background">
+    <main className="min-h-screen bg-background flex flex-col">
+      {/* Network Status Indicator - Always visible at top */}
+      {!sosActive && (
+        <NetworkStatusIndicator status={networkStatus} />
+      )}
+      
       {/* Main Content */}
-      {renderView()}
+      <div className="flex-1">
+        {renderView()}
+      </div>
       
       {/* Bottom Navigation */}
       {!sosActive && (

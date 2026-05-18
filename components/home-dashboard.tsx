@@ -8,14 +8,10 @@ import {
   Shield, 
   HeartPulse,
   MapPin, 
-  Wifi, 
-  WifiOff,
   AlertTriangle,
   Loader2,
   RefreshCw,
-  Navigation,
-  Building2,
-  Phone
+  Building2
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Card } from "@/components/ui/card"
@@ -147,25 +143,12 @@ export function HomeDashboard({
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-5rem)] px-4 py-4 overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-7.5rem)] px-4 py-3 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between mb-3 shrink-0">
+      <div className="flex items-center justify-between mb-2 shrink-0">
         <div>
           <h1 className="text-xl font-bold text-foreground">RoadSOS</h1>
           <p className="text-xs text-muted-foreground">Emergency Response</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {isOnline ? (
-            <div className="flex items-center gap-1 px-2 py-1 bg-success/10 text-success rounded-full text-xs font-medium">
-              <Wifi className="h-3 w-3" />
-              Online
-            </div>
-          ) : (
-            <div className="flex items-center gap-1 px-2 py-1 bg-warning/10 text-warning rounded-full text-xs font-medium">
-              <WifiOff className="h-3 w-3" />
-              Offline
-            </div>
-          )}
         </div>
       </div>
 
