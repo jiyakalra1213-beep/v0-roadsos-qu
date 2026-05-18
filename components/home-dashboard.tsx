@@ -1,0 +1,267 @@
+"use client"
+
+import { useState } from "react"
+import { motion, AnimatePresence } from "framer-motion"
+import { 
+  Car, 
+  Ambulance, 
+  Shield, 
+  HeartPulse,
+  MapPin, 
+  Wifi, 
+  WifiOff,
+  AlertTriangle
+} from "lucide-react"
+import { cn } from "@/lib/utils"
+import { Card } from "@/components/ui/card"
+
+interface HomeDashboardProps {
+  onSOSPress: () => void
+  onServiceSelect: (service: string) => void
+  isOnline: boolean
+  location: { lat: number; lng: number } | null
+}
+
+const services = [
+  {
+    id: "vehicle",
+    icon: Car,
+    label: "Vehicle",
+    description: "Towing",
+    color: "bg-blue-500/10 text-blue-600",
+    iconBg: "bg-blue-500",
+  },
+  {
+    id: "ambulance",
+    icon: Ambulance,
+    label: "Ambulance",
+    description: "Medical",
+    color: "bg-emergency/10 text-emergency",
+    iconBg: "bg-emergency",
+  },
+  {
+    id: "firstaid",
+    icon: HeartPulse,
+    label: "First Aid",
+    description: "AI Guide",
+    color: "bg-emerald-500/10 text-emerald-600",
+    iconBg: "bg-emerald-500",
+  },
+  {
+    id: "police",
+    icon: Shield,
+    label: "Police",
+    description: "Safety",
+    color: "bg-indigo-500/10 text-indigo-600",
+    iconBg: "bg-indigo-500",
+  },
+]
+
+export function HomeDashboard({ 
+  onSOSPress, 
+  onServiceSelect, 
+  isOnline, 
+  location 
+}: HomeDashboardProps) {
+  const [sosPressed, setSosPressed] = useState(false)
+  const [pressTimer, setPressTimer] = useState<NodeJS.Timeout | null>(null)
+  const [pressProgress, setPressProgress] = useState(0)
+
+  const handleSOSStart = () => {
+    setSosPressed(true)
+    const startTime = Date.now()
+    
+    const timer = setInterval(() => {
+      const elapsed = Date.now() - startTime
+      const progress = Math.min((elapsed / 1000) * 100, 100)
+      setPressProgress(progress)
+      
+      if (progress >= 100) {
+        clearInterval(timer)
+        onSOSPress()
+        setSosPressed(false)
+        setPressProgress(0)
+      }
+    }, 50)
+    
+    setPressTimer(timer)
+  }
+
+  const handleSOSEnd = () => {
+    if (pressTimer) {
+      clearInterval(pressTimer)
+      setPressTimer(null)
+    }
+    setSosPressed(false)
+    setPressProgress(0)
+  }
+
+  return (
+    <div className="flex flex-col h-[calc(100vh-5rem)] px-4 py-4 overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-3 shrink-0">
+        <div>
+          <h1 className="text-xl font-bold text-foreground">RoadSOS</h1>
+          <p className="text-xs text-muted-foreground">Emergency Response</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {isOnline ? (
+            <div className="flex items-center gap-1 px-2 py-1 bg-success/10 text-success rounded-full text-xs font-medium">
+              <Wifi className="h-3 w-3" />
+              Online
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 px-2 py-1 bg-warning/10 text-warning rounded-full text-xs font-medium">
+              <WifiOff className="h-3 w-3" />
+              Offline
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Location Status */}
+      <Card className="p-3 mb-4 bg-card/50 backdrop-blur border-border/50 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center">
+            <MapPin className="h-4 w-4 text-primary" />
+          </div>
+          <div className="flex-1">
+            <p className="text-xs text-muted-foreground">Current Location</p>
+            {location ? (
+              <p className="text-xs font-medium text-foreground">
+                {location.lat.toFixed(4)}, {location.lng.toFixed(4)}
+              </p>
+            ) : (
+              <p className="text-xs font-medium text-foreground">Detecting...</p>
+            )}
+          </div>
+          <div className={cn(
+            "h-2 w-2 rounded-full",
+            location ? "bg-success animate-pulse" : "bg-warning"
+          )} />
+        </div>
+      </Card>
+
+      {/* SOS Button */}
+      <div className="flex-1 flex flex-col items-center justify-center">
+        <p className="text-xs text-muted-foreground mb-3">Hold for emergency SOS</p>
+        
+        <div className="relative">
+          <AnimatePresence>
+            {sosPressed && (
+              <>
+                <motion.div
+                  initial={{ scale: 1, opacity: 0.5 }}
+                  animate={{ scale: 1.5, opacity: 0 }}
+                  transition={{ duration: 1, repeat: Infinity }}
+                  className="absolute inset-0 rounded-full bg-emergency"
+                />
+                <motion.div
+                  initial={{ scale: 1, opacity: 0.3 }}
+                  animate={{ scale: 2, opacity: 0 }}
+                  transition={{ duration: 1.5, repeat: Infinity, delay: 0.2 }}
+                  className="absolute inset-0 rounded-full bg-emergency"
+                />
+              </>
+            )}
+          </AnimatePresence>
+          
+          <motion.button
+            onMouseDown={handleSOSStart}
+            onMouseUp={handleSOSEnd}
+            onMouseLeave={handleSOSEnd}
+            onTouchStart={handleSOSStart}
+            onTouchEnd={handleSOSEnd}
+            whileTap={{ scale: 0.95 }}
+            className={cn(
+              "relative h-32 w-32 rounded-full flex flex-col items-center justify-center",
+              "bg-gradient-to-br from-emergency to-red-700",
+              "text-emergency-foreground shadow-2xl",
+              "transition-all duration-200",
+              sosPressed && "shadow-emergency/50"
+            )}
+          >
+            <svg className="absolute inset-0 -rotate-90" viewBox="0 0 128 128">
+              <circle
+                cx="64"
+                cy="64"
+                r="60"
+                fill="none"
+                stroke="rgba(255,255,255,0.2)"
+                strokeWidth="4"
+              />
+              <circle
+                cx="64"
+                cy="64"
+                r="60"
+                fill="none"
+                stroke="white"
+                strokeWidth="4"
+                strokeDasharray="377"
+                strokeDashoffset={377 - (377 * pressProgress) / 100}
+                strokeLinecap="round"
+                className="transition-all duration-100"
+              />
+            </svg>
+            
+            <AlertTriangle className="h-10 w-10 mb-1" />
+            <span className="text-xl font-bold tracking-wider">SOS</span>
+            {sosPressed && (
+              <span className="text-xs mt-0.5 opacity-80">
+                {Math.ceil((100 - pressProgress) / 100)}s
+              </span>
+            )}
+          </motion.button>
+        </div>
+        
+        <p className="text-xs text-muted-foreground mt-3 text-center">
+          Hold 1 second to trigger alert
+        </p>
+      </div>
+
+      {/* Quick Services Grid */}
+      <div className="grid grid-cols-4 gap-2 mt-4 shrink-0">
+        {services.map((service) => {
+          const Icon = service.icon
+          return (
+            <motion.button
+              key={service.id}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => onServiceSelect(service.id)}
+              className={cn(
+                "flex flex-col items-center p-3 rounded-xl",
+                "bg-card border border-border/50",
+                "shadow-sm active:shadow-none transition-all duration-200"
+              )}
+            >
+              <div className={cn(
+                "h-10 w-10 rounded-xl flex items-center justify-center mb-1.5",
+                service.iconBg
+              )}>
+                <Icon className="h-5 w-5 text-white" />
+              </div>
+              <span className="text-xs font-medium text-foreground">{service.label}</span>
+              <span className="text-[10px] text-muted-foreground">{service.description}</span>
+            </motion.button>
+          )
+        })}
+      </div>
+
+      {/* Feature indicators */}
+      <div className="flex items-center justify-center gap-3 mt-3 text-[10px] text-muted-foreground shrink-0">
+        <div className="flex items-center gap-1">
+          <div className="h-1.5 w-1.5 rounded-full bg-success" />
+          Motion
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="h-1.5 w-1.5 rounded-full bg-primary" />
+          Voice
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="h-1.5 w-1.5 rounded-full bg-warning" />
+          Crash
+        </div>
+      </div>
+    </div>
+  )
+}
