@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { 
   X, 
@@ -13,10 +13,15 @@ import {
   User,
   CheckCircle2,
   Loader2,
-  Flame
+  Flame,
+  MessageSquare,
+  Wifi,
+  WifiOff,
+  Send
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { useEmergencySMS, saveLastKnownLocation, getLastKnownLocation } from "@/hooks/use-emergency-sms"
 
 interface EmergencyNumbers {
   police: string
@@ -33,6 +38,8 @@ interface SOSFlowProps {
   address?: string
   emergencyNumbers?: EmergencyNumbers
   emergencyContacts?: Array<{ id: string; name: string; phone: string; relationship: string }>
+  isOnline?: boolean
+  userName?: string
 }
 
 type SOSStep = "countdown" | "sending" | "active"
@@ -54,7 +61,9 @@ export function SOSFlow({
   location, 
   address,
   emergencyNumbers = { police: "911", ambulance: "911", fire: "911" },
-  emergencyContacts = []
+  emergencyContacts = [],
+  isOnline = true,
+  userName
 }: SOSFlowProps) {
   const [step, setStep] = useState<SOSStep>("countdown")
   const [countdown, setCountdown] = useState(5)
@@ -63,6 +72,27 @@ export function SOSFlow({
     sharing: "pending",
     alerting: "pending",
   })
+  const [smsSent, setSmsSent] = useState(false)
+  const [lastSentLocation, setLastSentLocation] = useState<{ lat: number; lng: number } | null>(null)
+  
+  const { 
+    smsStatuses, 
+    isSending: isSendingSms, 
+    sendToAllContacts, 
+    getShareableMessage,
+    reset: resetSms 
+  } = useEmergencySMS()
+  
+  const hasSentInitialSmsRef = useRef(false)
+
+  // Save location whenever it updates (for offline fallback)
+  useEffect(() => {
+    if (location && address) {
+      saveLastKnownLocation({ lat: location.lat, lng: location.lng, address })
+    } else if (location) {
+      saveLastKnownLocation({ lat: location.lat, lng: location.lng })
+    }
+  }, [location, address])
 
   useEffect(() => {
     if (!isActive) {
@@ -73,6 +103,10 @@ export function SOSFlow({
         sharing: "pending",
         alerting: "pending",
       })
+      setSmsSent(false)
+      setLastSentLocation(null)
+      hasSentInitialSmsRef.current = false
+      resetSms()
       return
     }
 
@@ -95,6 +129,35 @@ export function SOSFlow({
         setStepStatus((s) => ({ ...s, detecting: "loading" }))
         await new Promise((r) => setTimeout(r, 800))
         setStepStatus((s) => ({ ...s, detecting: "complete", sharing: "loading" }))
+        
+        // Send SMS to emergency contacts
+        if (emergencyContacts.length > 0 && !hasSentInitialSmsRef.current) {
+          hasSentInitialSmsRef.current = true
+          
+          // Determine location to send
+          let locationToSend = location ? { lat: location.lat, lng: location.lng, address } : null
+          
+          // In offline mode, use last known location
+          if (!isOnline || !locationToSend) {
+            const lastKnown = getLastKnownLocation()
+            if (lastKnown) {
+              locationToSend = lastKnown
+            }
+          }
+          
+          // Send SMS
+          await sendToAllContacts(
+            emergencyContacts,
+            locationToSend,
+            isOnline,
+            userName
+          )
+          setSmsSent(true)
+          if (locationToSend) {
+            setLastSentLocation({ lat: locationToSend.lat, lng: locationToSend.lng })
+          }
+        }
+        
         await new Promise((r) => setTimeout(r, 1000))
         setStepStatus((s) => ({ ...s, sharing: "complete", alerting: "loading" }))
         await new Promise((r) => setTimeout(r, 800))
@@ -105,7 +168,7 @@ export function SOSFlow({
       }
       sequence()
     }
-  }, [isActive, step, onComplete])
+  }, [isActive, step, onComplete, emergencyContacts, location, address, isOnline, userName, sendToAllContacts, resetSms])
 
   if (!isActive) return null
 
@@ -242,27 +305,66 @@ export function SOSFlow({
                 <CheckCircle2 className="h-7 w-7" />
               </motion.div>
               
-              <div className="bg-white/10 px-3 py-1 rounded-full mb-2">
-                <span className="text-[10px] font-medium">SOS ACTIVE</span>
+              <div className="flex items-center gap-2 mb-2">
+                <div className="bg-white/10 px-3 py-1 rounded-full">
+                  <span className="text-[10px] font-medium">SOS ACTIVE</span>
+                </div>
+                <div className={cn(
+                  "flex items-center gap-1 px-2 py-1 rounded-full text-[10px]",
+                  isOnline ? "bg-success/20" : "bg-warning/20"
+                )}>
+                  {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                  {isOnline ? "Live" : "Offline"}
+                </div>
               </div>
               
               <h2 className="text-xl font-bold mb-1">Help is coming</h2>
-              <p className="text-[10px] opacity-80 mb-3">
-                Location shared with emergency services
-              </p>
+              
+              {/* SMS Status */}
+              {smsSent && emergencyContacts.length > 0 && (
+                <div className="flex items-center gap-1.5 mb-2">
+                  <MessageSquare className="h-3 w-3" />
+                  <span className="text-[10px] opacity-80">
+                    {isOnline ? "Live location sent to contacts" : "Last known location sent to contacts"}
+                  </span>
+                </div>
+              )}
               
               {(location || address) && (
                 <div className="bg-white/10 rounded-xl p-2.5 w-full max-w-xs mb-3">
                   <div className="flex items-center gap-2">
                     <MapPin className="h-4 w-4 shrink-0" />
-                    <div className="text-left min-w-0">
-                      <p className="text-[10px] opacity-70">Your Location</p>
+                    <div className="text-left min-w-0 flex-1">
+                      <p className="text-[10px] opacity-70">
+                        {isOnline ? "Live Location" : "Last Known Location"}
+                      </p>
                       <p className="text-xs font-medium truncate">
                         {address || `${location?.lat.toFixed(4)}, ${location?.lng.toFixed(4)}`}
                       </p>
                     </div>
+                    {isOnline && (
+                      <div className="h-2 w-2 rounded-full bg-success animate-pulse" />
+                    )}
                   </div>
                 </div>
+              )}
+
+              {/* Send Location Update Button */}
+              {emergencyContacts.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => sendToAllContacts(
+                    emergencyContacts,
+                    location ? { lat: location.lat, lng: location.lng, address } : null,
+                    isOnline,
+                    userName
+                  )}
+                  className="bg-white/10 border-white/20 text-white hover:bg-white/20 hover:text-white mb-3 text-xs"
+                >
+                  <Send className="h-3 w-3 mr-1.5" />
+                  Send Location Update
+                </Button>
               )}
               
               {/* Emergency Services - Country Specific */}
