@@ -12,16 +12,27 @@ import {
   Shield,
   User,
   CheckCircle2,
-  Loader2
+  Loader2,
+  Flame
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+
+interface EmergencyNumbers {
+  police: string
+  ambulance: string
+  fire: string
+  general?: string
+}
 
 interface SOSFlowProps {
   isActive: boolean
   onCancel: () => void
   onComplete: () => void
   location: { lat: number; lng: number } | null
+  address?: string
+  emergencyNumbers?: EmergencyNumbers
+  emergencyContacts?: Array<{ id: string; name: string; phone: string; relationship: string }>
 }
 
 type SOSStep = "countdown" | "sending" | "active"
@@ -36,7 +47,15 @@ function callPhone(number: string) {
   window.location.href = `tel:${number}`
 }
 
-export function SOSFlow({ isActive, onCancel, onComplete, location }: SOSFlowProps) {
+export function SOSFlow({ 
+  isActive, 
+  onCancel, 
+  onComplete, 
+  location, 
+  address,
+  emergencyNumbers = { police: "911", ambulance: "911", fire: "911" },
+  emergencyContacts = []
+}: SOSFlowProps) {
   const [step, setStep] = useState<SOSStep>("countdown")
   const [countdown, setCountdown] = useState(5)
   const [stepStatus, setStepStatus] = useState<StepStatus>({
@@ -213,51 +232,87 @@ export function SOSFlow({ isActive, onCancel, onComplete, location }: SOSFlowPro
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex flex-col items-center text-center w-full"
+              className="flex flex-col items-center text-center w-full overflow-y-auto max-h-full py-4"
             >
               <motion.div
                 animate={{ scale: [1, 1.05, 1] }}
                 transition={{ duration: 2, repeat: Infinity }}
-                className="h-16 w-16 rounded-full bg-white/20 flex items-center justify-center mb-4"
+                className="h-14 w-14 rounded-full bg-white/20 flex items-center justify-center mb-3 shrink-0"
               >
-                <CheckCircle2 className="h-8 w-8" />
+                <CheckCircle2 className="h-7 w-7" />
               </motion.div>
               
-              <div className="bg-white/10 px-3 py-1 rounded-full mb-3">
-                <span className="text-xs font-medium">SOS ACTIVE</span>
+              <div className="bg-white/10 px-3 py-1 rounded-full mb-2">
+                <span className="text-[10px] font-medium">SOS ACTIVE</span>
               </div>
               
-              <h2 className="text-2xl font-bold mb-1">Help is coming</h2>
-              <p className="text-xs opacity-80 mb-4">
+              <h2 className="text-xl font-bold mb-1">Help is coming</h2>
+              <p className="text-[10px] opacity-80 mb-3">
                 Location shared with emergency services
               </p>
               
-              {location && (
-                <div className="bg-white/10 rounded-xl p-3 w-full max-w-xs mb-4">
+              {(location || address) && (
+                <div className="bg-white/10 rounded-xl p-2.5 w-full max-w-xs mb-3">
                   <div className="flex items-center gap-2">
-                    <MapPin className="h-4 w-4" />
-                    <div className="text-left">
+                    <MapPin className="h-4 w-4 shrink-0" />
+                    <div className="text-left min-w-0">
                       <p className="text-[10px] opacity-70">Your Location</p>
-                      <p className="text-xs font-medium">
-                        {location.lat.toFixed(4)}, {location.lng.toFixed(4)}
+                      <p className="text-xs font-medium truncate">
+                        {address || `${location?.lat.toFixed(4)}, ${location?.lng.toFixed(4)}`}
                       </p>
                     </div>
                   </div>
                 </div>
               )}
               
-              {/* Quick call buttons */}
-              <div className="grid grid-cols-3 gap-2 w-full max-w-xs mb-4">
-                <CallButton icon={Ambulance} label="911" phone="911" />
-                <CallButton icon={Shield} label="Police" phone="100" />
-                <CallButton icon={User} label="Contact" phone="555-1234" />
+              {/* Emergency Services - Country Specific */}
+              <div className="w-full max-w-xs mb-3">
+                <p className="text-[10px] opacity-70 mb-2">Emergency Services</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <CallButton 
+                    icon={Ambulance} 
+                    label={`Ambulance`}
+                    sublabel={emergencyNumbers.ambulance}
+                    phone={emergencyNumbers.ambulance} 
+                  />
+                  <CallButton 
+                    icon={Shield} 
+                    label={`Police`}
+                    sublabel={emergencyNumbers.police}
+                    phone={emergencyNumbers.police} 
+                  />
+                  <CallButton 
+                    icon={Flame} 
+                    label={`Fire`}
+                    sublabel={emergencyNumbers.fire}
+                    phone={emergencyNumbers.fire} 
+                  />
+                </div>
               </div>
+
+              {/* Emergency Contacts */}
+              {emergencyContacts.length > 0 && (
+                <div className="w-full max-w-xs mb-3">
+                  <p className="text-[10px] opacity-70 mb-2">Your Emergency Contacts</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {emergencyContacts.slice(0, 3).map(contact => (
+                      <CallButton 
+                        key={contact.id}
+                        icon={User} 
+                        label={contact.name.split(" ")[0]}
+                        sublabel={contact.relationship}
+                        phone={contact.phone} 
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
               
               <Button
                 variant="outline"
                 size="lg"
                 onClick={onCancel}
-                className="bg-success border-success text-success-foreground hover:bg-success/90 hover:text-success-foreground"
+                className="bg-success border-success text-success-foreground hover:bg-success/90 hover:text-success-foreground mt-2"
               >
                 I&apos;m Safe Now
               </Button>
@@ -305,21 +360,24 @@ function StatusItem({
 function CallButton({ 
   icon: Icon, 
   label,
+  sublabel,
   phone
 }: { 
   icon: React.ComponentType<{ className?: string }>
   label: string
+  sublabel?: string
   phone: string
 }) {
   return (
     <button 
       onClick={() => callPhone(phone)}
-      className="flex flex-col items-center gap-1.5 p-3 bg-white/10 rounded-xl hover:bg-white/20 transition-colors"
+      className="flex flex-col items-center gap-1 p-2 bg-white/10 rounded-xl hover:bg-white/20 transition-colors"
     >
-      <div className="h-10 w-10 rounded-full bg-white/20 flex items-center justify-center">
-        <Icon className="h-5 w-5" />
+      <div className="h-9 w-9 rounded-full bg-white/20 flex items-center justify-center">
+        <Icon className="h-4 w-4" />
       </div>
-      <span className="text-[10px] font-medium">{label}</span>
+      <span className="text-[10px] font-medium truncate max-w-full">{label}</span>
+      {sublabel && <span className="text-[9px] opacity-70">{sublabel}</span>}
     </button>
   )
 }

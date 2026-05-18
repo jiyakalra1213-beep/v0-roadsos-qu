@@ -9,7 +9,9 @@ import { FirstAidChat } from "@/components/first-aid-chat"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ServicesOverview } from "@/components/services-overview"
 import { SettingsScreen } from "@/components/settings-screen"
+import { OnboardingScreen } from "@/components/onboarding-screen"
 import { useLocation } from "@/hooks/use-location"
+import { useUserProfile } from "@/hooks/use-user-profile"
 
 type ActiveView = 
   | "home" 
@@ -26,6 +28,15 @@ export default function RoadSOSApp() {
   const [activeView, setActiveView] = useState<ActiveView>("home")
   const [isOnline, setIsOnline] = useState(true)
   const [sosActive, setSOSActive] = useState(false)
+  
+  // User profile management
+  const { 
+    profile, 
+    isLoading: profileLoading, 
+    hasCompletedOnboarding, 
+    completeOnboarding,
+    getEmergencyNumbers 
+  } = useUserProfile()
   
   // Use real GPS location
   const { location: gpsLocation, error: locationError, isLoading: locationLoading, permissionStatus, requestLocation } = useLocation({
@@ -87,6 +98,25 @@ export default function RoadSOSApp() {
       setActiveTab("home")
       setActiveView("home")
     }
+  }
+
+  // Handle onboarding completion
+  const handleOnboardingComplete = (profileData: Parameters<typeof completeOnboarding>[0]) => {
+    completeOnboarding(profileData)
+  }
+
+  // Show loading state while checking profile
+  if (profileLoading) {
+    return (
+      <main className="min-h-screen bg-background flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      </main>
+    )
+  }
+
+  // Show onboarding if not completed
+  if (!hasCompletedOnboarding) {
+    return <OnboardingScreen onComplete={handleOnboardingComplete} />
   }
 
   const renderView = () => {
@@ -179,6 +209,8 @@ export default function RoadSOSApp() {
         onComplete={handleSOSComplete}
         location={location}
         address={gpsLocation?.address}
+        emergencyNumbers={getEmergencyNumbers()}
+        emergencyContacts={profile?.emergencyContacts || []}
       />
     </main>
   )
