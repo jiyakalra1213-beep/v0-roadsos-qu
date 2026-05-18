@@ -94,6 +94,15 @@ export function SOSFlow({
     }
   }, [location, address])
 
+  // Store refs for functions to avoid dependency issues
+  const sendToAllContactsRef = useRef(sendToAllContacts)
+  const resetSmsRef = useRef(resetSms)
+  
+  useEffect(() => {
+    sendToAllContactsRef.current = sendToAllContacts
+    resetSmsRef.current = resetSms
+  }, [sendToAllContacts, resetSms])
+
   useEffect(() => {
     if (!isActive) {
       setStep("countdown")
@@ -106,7 +115,7 @@ export function SOSFlow({
       setSmsSent(false)
       setLastSentLocation(null)
       hasSentInitialSmsRef.current = false
-      resetSms()
+      resetSmsRef.current()
       return
     }
 
@@ -123,52 +132,56 @@ export function SOSFlow({
       }, 1000)
       return () => clearInterval(timer)
     }
+  }, [isActive, step])
 
-    if (step === "sending") {
-      const sequence = async () => {
-        setStepStatus((s) => ({ ...s, detecting: "loading" }))
-        await new Promise((r) => setTimeout(r, 800))
-        setStepStatus((s) => ({ ...s, detecting: "complete", sharing: "loading" }))
+  // Handle the sending sequence separately
+  useEffect(() => {
+    if (!isActive || step !== "sending") return
+
+    const sequence = async () => {
+      setStepStatus((s) => ({ ...s, detecting: "loading" }))
+      await new Promise((r) => setTimeout(r, 800))
+      setStepStatus((s) => ({ ...s, detecting: "complete", sharing: "loading" }))
+      
+      // Send SMS to emergency contacts
+      if (emergencyContacts.length > 0 && !hasSentInitialSmsRef.current) {
+        hasSentInitialSmsRef.current = true
         
-        // Send SMS to emergency contacts
-        if (emergencyContacts.length > 0 && !hasSentInitialSmsRef.current) {
-          hasSentInitialSmsRef.current = true
-          
-          // Determine location to send
-          let locationToSend = location ? { lat: location.lat, lng: location.lng, address } : null
-          
-          // In offline mode, use last known location
-          if (!isOnline || !locationToSend) {
-            const lastKnown = getLastKnownLocation()
-            if (lastKnown) {
-              locationToSend = lastKnown
-            }
-          }
-          
-          // Send SMS
-          await sendToAllContacts(
-            emergencyContacts,
-            locationToSend,
-            isOnline,
-            userName
-          )
-          setSmsSent(true)
-          if (locationToSend) {
-            setLastSentLocation({ lat: locationToSend.lat, lng: locationToSend.lng })
+        // Determine location to send
+        let locationToSend = location ? { lat: location.lat, lng: location.lng, address } : null
+        
+        // In offline mode, use last known location
+        if (!isOnline || !locationToSend) {
+          const lastKnown = getLastKnownLocation()
+          if (lastKnown) {
+            locationToSend = lastKnown
           }
         }
         
-        await new Promise((r) => setTimeout(r, 1000))
-        setStepStatus((s) => ({ ...s, sharing: "complete", alerting: "loading" }))
-        await new Promise((r) => setTimeout(r, 800))
-        setStepStatus((s) => ({ ...s, alerting: "complete" }))
-        await new Promise((r) => setTimeout(r, 400))
-        setStep("active")
-        onComplete()
+        // Send SMS
+        await sendToAllContactsRef.current(
+          emergencyContacts,
+          locationToSend,
+          isOnline,
+          userName
+        )
+        setSmsSent(true)
+        if (locationToSend) {
+          setLastSentLocation({ lat: locationToSend.lat, lng: locationToSend.lng })
+        }
       }
-      sequence()
+      
+      await new Promise((r) => setTimeout(r, 1000))
+      setStepStatus((s) => ({ ...s, sharing: "complete", alerting: "loading" }))
+      await new Promise((r) => setTimeout(r, 800))
+      setStepStatus((s) => ({ ...s, alerting: "complete" }))
+      await new Promise((r) => setTimeout(r, 400))
+      setStep("active")
+      onComplete()
     }
-  }, [isActive, step, onComplete, emergencyContacts, location, address, isOnline, userName, sendToAllContacts, resetSms])
+    
+    sequence()
+  }, [isActive, step, onComplete, emergencyContacts, location, address, isOnline, userName])
 
   if (!isActive) return null
 

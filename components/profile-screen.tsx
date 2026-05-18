@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { 
   ArrowLeft, 
@@ -13,15 +13,23 @@ import {
   Plus,
   Save,
   Trash2,
-  Edit2
+  Edit2,
+  Pill,
+  Car,
+  Calendar,
+  Globe
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
+import type { UserProfile } from "@/hooks/use-user-profile"
+import { getCountryByCode } from "@/lib/countries"
 
 interface ProfileScreenProps {
   onBack: () => void
+  userProfile?: UserProfile | null
+  onSaveProfile?: (profile: Partial<UserProfile>) => void
 }
 
 interface EmergencyContact {
@@ -31,33 +39,80 @@ interface EmergencyContact {
   relationship: string
 }
 
-interface Profile {
+interface LocalProfile {
   name: string
   phone: string
+  countryCode: string
+  dateOfBirth: string
   bloodGroup: string
   allergies: string
   medicalConditions: string
+  medications: string
+  vehicleNumber: string
+  vehicleModel: string
   emergencyContacts: EmergencyContact[]
 }
 
 const bloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
-export function ProfileScreen({ onBack }: ProfileScreenProps) {
+export function ProfileScreen({ onBack, userProfile, onSaveProfile }: ProfileScreenProps) {
   const [isEditing, setIsEditing] = useState(false)
-  const [activeTab, setActiveTab] = useState<"info" | "contacts">("info")
-  const [profile, setProfile] = useState<Profile>({
-    name: "John Doe",
-    phone: "+1 (555) 123-4567",
-    bloodGroup: "O+",
-    allergies: "Penicillin",
-    medicalConditions: "None",
-    emergencyContacts: [
-      { id: "1", name: "Jane Doe", phone: "+1 (555) 987-6543", relationship: "Spouse" },
-      { id: "2", name: "Bob Smith", phone: "+1 (555) 456-7890", relationship: "Brother" },
-    ]
-  })
+  const [activeTab, setActiveTab] = useState<"info" | "medical" | "contacts">("info")
+  
+  // Initialize profile from userProfile prop
+  const [profile, setProfile] = useState<LocalProfile>(() => ({
+    name: userProfile?.fullName || "",
+    phone: userProfile?.phone || "",
+    countryCode: userProfile?.countryCode || "US",
+    dateOfBirth: userProfile?.dateOfBirth || "",
+    bloodGroup: userProfile?.bloodGroup || "",
+    allergies: userProfile?.allergies || "",
+    medicalConditions: userProfile?.medicalConditions || "",
+    medications: userProfile?.medications || "",
+    vehicleNumber: userProfile?.vehicleNumber || "",
+    vehicleModel: userProfile?.vehicleModel || "",
+    emergencyContacts: userProfile?.emergencyContacts || []
+  }))
+
+  // Get country info
+  const country = getCountryByCode(profile.countryCode)
+
+  // Update local profile when userProfile changes
+  useEffect(() => {
+    if (userProfile) {
+      setProfile({
+        name: userProfile.fullName || "",
+        phone: userProfile.phone || "",
+        countryCode: userProfile.countryCode || "US",
+        dateOfBirth: userProfile.dateOfBirth || "",
+        bloodGroup: userProfile.bloodGroup || "",
+        allergies: userProfile.allergies || "",
+        medicalConditions: userProfile.medicalConditions || "",
+        medications: userProfile.medications || "",
+        vehicleNumber: userProfile.vehicleNumber || "",
+        vehicleModel: userProfile.vehicleModel || "",
+        emergencyContacts: userProfile.emergencyContacts || []
+      })
+    }
+  }, [userProfile])
 
   const handleSave = () => {
+    // Save to persistent storage via the hook
+    if (onSaveProfile) {
+      onSaveProfile({
+        fullName: profile.name,
+        phone: profile.phone,
+        countryCode: profile.countryCode,
+        dateOfBirth: profile.dateOfBirth,
+        bloodGroup: profile.bloodGroup,
+        allergies: profile.allergies,
+        medicalConditions: profile.medicalConditions,
+        medications: profile.medications,
+        vehicleNumber: profile.vehicleNumber,
+        vehicleModel: profile.vehicleModel,
+        emergencyContacts: profile.emergencyContacts
+      })
+    }
     setIsEditing(false)
   }
 
@@ -137,7 +192,8 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
       {/* Tab Navigation */}
       <div className="flex border-b border-border px-4 shrink-0">
         {[
-          { id: "info" as const, label: "Info" },
+          { id: "info" as const, label: "Personal" },
+          { id: "medical" as const, label: "Medical" },
           { id: "contacts" as const, label: "Contacts" }
         ].map(tab => (
           <button
@@ -168,9 +224,13 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
               <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center">
                 <User className="h-7 w-7 text-primary" />
               </div>
-              <div>
-                <h2 className="text-base font-semibold text-foreground">{profile.name}</h2>
-                <p className="text-xs text-muted-foreground">{profile.phone}</p>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-foreground truncate">
+                  {profile.name || "Not set"}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {country?.dialCode} {profile.phone || "No phone"}
+                </p>
               </div>
             </div>
 
@@ -178,7 +238,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
             <Card className="p-3 space-y-3">
               <ProfileField
                 icon={User}
-                label="Name"
+                label="Full Name"
                 value={profile.name}
                 isEditing={isEditing}
                 onChange={(v) => setProfile(p => ({ ...p, name: v }))}
@@ -190,14 +250,59 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                 isEditing={isEditing}
                 onChange={(v) => setProfile(p => ({ ...p, phone: v }))}
               />
+              <ProfileField
+                icon={Calendar}
+                label="Date of Birth"
+                value={profile.dateOfBirth}
+                isEditing={isEditing}
+                onChange={(v) => setProfile(p => ({ ...p, dateOfBirth: v }))}
+                type="date"
+              />
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">Country</span>
+                </div>
+                <p className="text-sm text-foreground">{country?.name || profile.countryCode}</p>
+              </div>
             </Card>
 
-            {/* Medical Info */}
+            {/* Vehicle Info */}
             <Card className="p-3 space-y-3">
+              <div className="flex items-center gap-2 mb-1">
+                <Car className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-foreground">Vehicle Information</span>
+              </div>
+              <ProfileField
+                icon={Car}
+                label="License Plate"
+                value={profile.vehicleNumber}
+                isEditing={isEditing}
+                onChange={(v) => setProfile(p => ({ ...p, vehicleNumber: v }))}
+              />
+              <ProfileField
+                icon={Car}
+                label="Vehicle Model"
+                value={profile.vehicleModel}
+                isEditing={isEditing}
+                onChange={(v) => setProfile(p => ({ ...p, vehicleModel: v }))}
+              />
+            </Card>
+          </motion.div>
+        )}
+
+        {activeTab === "medical" && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="space-y-4"
+          >
+            {/* Blood Group */}
+            <Card className="p-3">
               <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Droplet className="h-3.5 w-3.5 text-emergency" />
-                  <span className="text-xs text-muted-foreground">Blood Group</span>
+                <div className="flex items-center gap-2 mb-2">
+                  <Droplet className="h-4 w-4 text-emergency" />
+                  <span className="text-sm font-medium text-foreground">Blood Group</span>
                 </div>
                 {isEditing ? (
                   <div className="flex flex-wrap gap-1.5">
@@ -218,11 +323,14 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                   </div>
                 ) : (
                   <div className="inline-flex items-center px-2.5 py-1 bg-emergency/10 text-emergency rounded-full text-xs font-semibold">
-                    {profile.bloodGroup}
+                    {profile.bloodGroup || "Not set"}
                   </div>
                 )}
               </div>
-              
+            </Card>
+
+            {/* Medical Details */}
+            <Card className="p-3 space-y-3">
               <ProfileField
                 icon={AlertCircle}
                 label="Allergies"
@@ -230,13 +338,19 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
                 isEditing={isEditing}
                 onChange={(v) => setProfile(p => ({ ...p, allergies: v }))}
               />
-              
               <ProfileField
                 icon={Heart}
-                label="Conditions"
+                label="Medical Conditions"
                 value={profile.medicalConditions}
                 isEditing={isEditing}
                 onChange={(v) => setProfile(p => ({ ...p, medicalConditions: v }))}
+              />
+              <ProfileField
+                icon={Pill}
+                label="Current Medications"
+                value={profile.medications}
+                isEditing={isEditing}
+                onChange={(v) => setProfile(p => ({ ...p, medications: v }))}
               />
             </Card>
           </motion.div>
@@ -327,13 +441,15 @@ function ProfileField({
   label,
   value,
   isEditing,
-  onChange
+  onChange,
+  type = "text"
 }: {
   icon: React.ComponentType<{ className?: string }>
   label: string
   value: string
   isEditing: boolean
   onChange: (value: string) => void
+  type?: "text" | "date"
 }) {
   return (
     <div>
@@ -343,6 +459,7 @@ function ProfileField({
       </div>
       {isEditing ? (
         <Input
+          type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={label}

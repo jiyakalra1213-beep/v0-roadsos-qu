@@ -35,7 +35,8 @@ export default function RoadSOSApp() {
     isLoading: profileLoading, 
     hasCompletedOnboarding, 
     completeOnboarding,
-    getEmergencyNumbers 
+    getEmergencyNumbers,
+    saveProfile
   } = useUserProfile()
   
   // Use real GPS location
@@ -177,7 +178,11 @@ export default function RoadSOSApp() {
         )
       case "profile":
         return (
-          <ProfileScreen onBack={handleBack} />
+          <ProfileScreen 
+            onBack={handleBack} 
+            userProfile={profile}
+            onSaveProfile={saveProfile}
+          />
         )
       case "settings":
         return (
@@ -211,6 +216,8 @@ export default function RoadSOSApp() {
         address={gpsLocation?.address}
         emergencyNumbers={getEmergencyNumbers()}
         emergencyContacts={profile?.emergencyContacts || []}
+        isOnline={isOnline}
+        userName={profile?.fullName}
       />
     </main>
   )
