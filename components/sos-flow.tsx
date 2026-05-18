@@ -17,11 +17,13 @@ import {
   MessageSquare,
   Wifi,
   WifiOff,
-  Send
+  Send,
+  AlertTriangle
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useEmergencySMS, saveLastKnownLocation, getLastKnownLocation } from "@/hooks/use-emergency-sms"
+import { useSOSEffects } from "@/hooks/use-sos-effects"
 
 interface EmergencyNumbers {
   police: string
@@ -75,6 +77,13 @@ export function SOSFlow({
   const [smsSent, setSmsSent] = useState(false)
   const [lastSentLocation, setLastSentLocation] = useState<{ lat: number; lng: number } | null>(null)
   
+  // SOS sound and vibration effects
+  const { startEffects, stopEffects, playBeep } = useSOSEffects({
+    beepFrequency: 880,
+    beepDuration: 200,
+    beepInterval: 600,
+  })
+  
   const { 
     smsStatuses, 
     isSending: isSendingSms, 
@@ -84,6 +93,26 @@ export function SOSFlow({
   } = useEmergencySMS()
   
   const hasSentInitialSmsRef = useRef(false)
+
+  // Start/stop effects based on SOS state
+  useEffect(() => {
+    if (isActive && (step === "countdown" || step === "sending" || step === "active")) {
+      startEffects()
+    } else {
+      stopEffects()
+    }
+    
+    return () => {
+      stopEffects()
+    }
+  }, [isActive, step, startEffects, stopEffects])
+
+  // Play beep on countdown change
+  useEffect(() => {
+    if (isActive && step === "countdown" && countdown > 0) {
+      playBeep()
+    }
+  }, [countdown, isActive, step, playBeep])
 
   // Save location whenever it updates (for offline fallback)
   useEffect(() => {
@@ -116,6 +145,7 @@ export function SOSFlow({
       setLastSentLocation(null)
       hasSentInitialSmsRef.current = false
       resetSmsRef.current()
+      stopEffects() // Stop sounds and vibration
       return
     }
 
@@ -215,30 +245,64 @@ export function SOSFlow({
               animate={{ scale: 1, opacity: 1 }}
               className="flex flex-col items-center text-center"
             >
+              {/* Pulsing rings synced with beep */}
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <motion.div
+                  animate={{ 
+                    scale: [1, 1.5, 1.5],
+                    opacity: [0.3, 0, 0]
+                  }}
+                  transition={{ 
+                    duration: 0.6,
+                    repeat: Infinity,
+                    repeatDelay: 0
+                  }}
+                  className="absolute h-48 w-48 rounded-full border-4 border-white"
+                />
+                <motion.div
+                  animate={{ 
+                    scale: [1, 1.8, 1.8],
+                    opacity: [0.2, 0, 0]
+                  }}
+                  transition={{ 
+                    duration: 0.6,
+                    repeat: Infinity,
+                    repeatDelay: 0,
+                    delay: 0.1
+                  }}
+                  className="absolute h-48 w-48 rounded-full border-2 border-white"
+                />
+              </div>
+              
               <div className="relative mb-6">
-                <svg className="h-36 w-36 -rotate-90" viewBox="0 0 100 100">
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="45"
-                    fill="none"
-                    stroke="rgba(255,255,255,0.3)"
-                    strokeWidth="4"
-                  />
-                  <motion.circle
-                    cx="50"
-                    cy="50"
-                    r="45"
-                    fill="none"
-                    stroke="white"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    strokeDasharray="283"
-                    initial={{ strokeDashoffset: 0 }}
-                    animate={{ strokeDashoffset: 283 }}
-                    transition={{ duration: 5, ease: "linear" }}
-                  />
-                </svg>
+                <motion.div
+                  animate={{ scale: [1, 1.05, 1] }}
+                  transition={{ duration: 0.6, repeat: Infinity }}
+                >
+                  <svg className="h-36 w-36 -rotate-90" viewBox="0 0 100 100">
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="45"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.3)"
+                      strokeWidth="4"
+                    />
+                    <motion.circle
+                      cx="50"
+                      cy="50"
+                      r="45"
+                      fill="none"
+                      stroke="white"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      strokeDasharray="283"
+                      initial={{ strokeDashoffset: 0 }}
+                      animate={{ strokeDashoffset: 283 }}
+                      transition={{ duration: 5, ease: "linear" }}
+                    />
+                  </svg>
+                </motion.div>
                 <div className="absolute inset-0 flex items-center justify-center">
                   <motion.span
                     key={countdown}
@@ -251,7 +315,13 @@ export function SOSFlow({
                 </div>
               </div>
               
-              <h2 className="text-xl font-bold mb-1">Sending Alert...</h2>
+              <motion.h2 
+                animate={{ opacity: [1, 0.7, 1] }}
+                transition={{ duration: 0.6, repeat: Infinity }}
+                className="text-xl font-bold mb-1"
+              >
+                Sending Alert...
+              </motion.h2>
               <p className="text-sm opacity-80 mb-6">Press cancel to stop</p>
               
               <Button
@@ -310,6 +380,50 @@ export function SOSFlow({
               animate={{ opacity: 1, y: 0 }}
               className="flex flex-col items-center text-center w-full overflow-y-auto max-h-full py-4"
             >
+              {/* Animated SOS ACTIVATED Banner */}
+              <motion.div
+                animate={{ 
+                  scale: [1, 1.02, 1],
+                  opacity: [1, 0.9, 1]
+                }}
+                transition={{ duration: 1.5, repeat: Infinity }}
+                className="relative mb-4"
+              >
+                {/* Pulsing background glow */}
+                <motion.div
+                  animate={{ 
+                    scale: [1, 1.1, 1],
+                    opacity: [0.3, 0.1, 0.3]
+                  }}
+                  transition={{ duration: 1.5, repeat: Infinity }}
+                  className="absolute inset-0 bg-white rounded-full blur-xl"
+                />
+                
+                <div className="relative flex items-center gap-3 bg-white/20 backdrop-blur-sm border border-white/30 rounded-full px-6 py-3">
+                  <motion.div
+                    animate={{ rotate: [0, 10, -10, 0] }}
+                    transition={{ duration: 0.5, repeat: Infinity, repeatDelay: 1 }}
+                  >
+                    <AlertTriangle className="h-6 w-6 text-white" />
+                  </motion.div>
+                  <div className="flex flex-col items-start">
+                    <motion.span
+                      animate={{ opacity: [1, 0.7, 1] }}
+                      transition={{ duration: 0.8, repeat: Infinity }}
+                      className="text-lg font-bold tracking-wider text-white"
+                    >
+                      SOS ACTIVATED
+                    </motion.span>
+                    <span className="text-[10px] text-white/80">Emergency mode active</span>
+                  </div>
+                  <motion.div
+                    animate={{ scale: [1, 1.3, 1] }}
+                    transition={{ duration: 0.8, repeat: Infinity }}
+                    className="h-3 w-3 rounded-full bg-white"
+                  />
+                </div>
+              </motion.div>
+              
               <motion.div
                 animate={{ scale: [1, 1.05, 1] }}
                 transition={{ duration: 2, repeat: Infinity }}
@@ -319,9 +433,13 @@ export function SOSFlow({
               </motion.div>
               
               <div className="flex items-center gap-2 mb-2">
-                <div className="bg-white/10 px-3 py-1 rounded-full">
-                  <span className="text-[10px] font-medium">SOS ACTIVE</span>
-                </div>
+                <motion.div 
+                  animate={{ opacity: [1, 0.6, 1] }}
+                  transition={{ duration: 1, repeat: Infinity }}
+                  className="bg-white/10 px-3 py-1 rounded-full"
+                >
+                  <span className="text-[10px] font-medium">BROADCASTING</span>
+                </motion.div>
                 <div className={cn(
                   "flex items-center gap-1 px-2 py-1 rounded-full text-[10px]",
                   isOnline ? "bg-success/20" : "bg-warning/20"
